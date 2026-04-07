@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>LLM Prompt Cost Calculator — Compare 2026 Model Pricing</title>
+<meta name="description" content="Paste a prompt, estimate tokens, and instantly compare cost across 20+ frontier LLMs (Claude, GPT, Gemini, Llama, Mistral, DeepSeek, Grok)." />
+<style>
+  :root{
+    --bg:#0b0d12; --panel:#12151c; --panel2:#171b24; --border:#232936;
+    --text:#e8ecf3; --muted:#8a93a6; --accent:#7c5cff; --accent2:#22d3ee;
+    --good:#34d399; --warn:#fbbf24;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Inter',Segoe UI,sans-serif;background:radial-gradient(1200px 600px at 20% -10%,#1b1740 0%,transparent 60%),var(--bg);color:var(--text);min-height:100vh}
+  .wrap{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
+  header h1{font-size:28px;margin:0 0 6px;letter-spacing:-.5px}
+  header p{color:var(--muted);margin:0 0 24px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media (max-width:780px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:18px}
+  textarea{width:100%;min-height:200px;background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;resize:vertical}
+  label{display:block;font-size:12px;color:var(--muted);margin:10px 0 6px;text-transform:uppercase;letter-spacing:.08em}
+  input[type=number]{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:14px}
+  .row{display:flex;gap:10px}
+  .row>*{flex:1}
+  .stat{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed var(--border);font-size:14px}
+  .stat:last-child{border-bottom:none}
+  .stat b{color:var(--accent2)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:10px 8px;text-align:left;border-bottom:1px solid var(--border)}
+  th{color:var(--muted);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.06em;cursor:pointer;user-select:none}
+  th:hover{color:var(--text)}
+  td.num{font-variant-numeric:tabular-nums;text-align:right}
+  tr:hover td{background:#161a23}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;background:#1f2330;color:var(--muted);font-size:11px;margin-left:6px}
+  .cheapest{color:var(--good);font-weight:600}
+  .pill{display:inline-block;padding:4px 10px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:999px;font-size:11px;font-weight:600;color:#0b0d12}
+  footer{margin-top:30px;color:var(--muted);font-size:12px;text-align:center}
+  a{color:var(--accent2)}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .controls button{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:12px;cursor:pointer}
+  .controls button:hover{border-color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="pill">DAILY WEBAPP · 2026-04-07</span>
+    <h1 style="margin-top:10px">LLM Prompt Cost Calculator</h1>
+    <p>Paste a prompt, estimate tokens, and compare cost across 20+ frontier models. Pricing snapshot: April 2026.</p>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <label for="prompt">Your prompt</label>
+      <textarea id="prompt" placeholder="Paste your prompt here..."></textarea>
+      <div class="controls">
+        <button onclick="loadSample()">Load sample</button>
+        <button onclick="document.getElementById('prompt').value='';recompute()">Clear</button>
+      </div>
+      <label style="margin-top:14px">Expected output tokens</label>
+      <input type="number" id="outTokens" value="500" min="0" />
+      <label>Number of calls</label>
+      <input type="number" id="calls" value="1" min="1" />
+      <div style="margin-top:14px">
+        <div class="stat"><span>Characters</span><b id="chars">0</b></div>
+        <div class="stat"><span>Words</span><b id="words">0</b></div>
+        <div class="stat"><span>Estimated input tokens</span><b id="tokens">0</b></div>
+        <div class="stat"><span>Output tokens (per call)</span><b id="outShown">500</b></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <label>Cost comparison <span class="badge">USD per run</span></label>
+      <table id="results">
+        <thead>
+          <tr>
+            <th data-sort="model">Model</th>
+            <th data-sort="in" class="num">In $/M</th>
+            <th data-sort="out" class="num">Out $/M</th>
+            <th data-sort="total" class="num">Total</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>
+    Token estimate uses ~4 chars/token heuristic. Pricing is illustrative — verify with provider docs before production use.
+    · <a href="https://github.com/middesurya">github.com/middesurya</a>
+  </footer>
+</div>
+
+<script>
+const MODELS = [
+  {model:"Claude Opus 4.6",       provider:"Anthropic", in:15.00, out:75.00},
+  {model:"Claude Sonnet 4.6",     provider:"Anthropic", in: 3.00, out:15.00},
+  {model:"Claude Haiku 4.5",      provider:"Anthropic", in: 0.80, out: 4.00},
+  {model:"GPT-5",                 provider:"OpenAI",    in:10.00, out:30.00},
+  {model:"GPT-5 mini",            provider:"OpenAI",    in: 0.25, out: 2.00},
+  {model:"GPT-4.1",               provider:"OpenAI",    in: 2.00, out: 8.00},
+  {model:"o4",                    provider:"OpenAI",    in:15.00, out:60.00},
+  {model:"Gemini 2.5 Pro",        provider:"Google",    in: 1.25, out:10.00},
+  {model:"Gemini 2.5 Flash",      provider:"Google",    in: 0.15, out: 0.60},
+  {model:"Gemini 2.5 Flash-Lite", provider:"Google",    in: 0.075,out: 0.30},
+  {model:"Llama 4 405B",          provider:"Meta",      in: 2.70, out: 2.70},
+  {model:"Llama 4 70B",           provider:"Meta",      in: 0.59, out: 0.79},
+  {model:"Mistral Large 2",       provider:"Mistral",   in: 2.00, out: 6.00},
+  {model:"Mistral Small 3",       provider:"Mistral",   in: 0.20, out: 0.60},
+  {model:"DeepSeek V3.5",         provider:"DeepSeek",  in: 0.27, out: 1.10},
+  {model:"DeepSeek R1",           provider:"DeepSeek",  in: 0.55, out: 2.19},
+  {model:"Grok 4",                provider:"xAI",       in: 5.00, out:15.00},
+  {model:"Grok 3 mini",           provider:"xAI",       in: 0.30, out: 0.50},
+  {model:"Command R+",            provider:"Cohere",    in: 2.50, out:10.00},
+  {model:"Qwen 3 Max",            provider:"Alibaba",   in: 0.80, out: 2.40},
+];
+
+let sortKey = "total", sortDir = 1;
+
+function estTokens(s){ return Math.max(0, Math.ceil(s.length / 4)); }
+
+function recompute(){
+  const text = document.getElementById('prompt').value;
+  const outTok = parseInt(document.getElementById('outTokens').value||"0",10);
+  const calls = parseInt(document.getElementById('calls').value||"1",10);
+  const inTok = estTokens(text);
+  document.getElementById('chars').textContent = text.length.toLocaleString();
+  document.getElementById('words').textContent = (text.trim()?text.trim().split(/\s+/).length:0).toLocaleString();
+  document.getElementById('tokens').textContent = inTok.toLocaleString();
+  document.getElementById('outShown').textContent = outTok.toLocaleString();
+
+  const rows = MODELS.map(m=>{
+    const total = ((inTok*m.in)+(outTok*m.out))/1e6 * calls;
+    return {...m, total};
+  });
+  rows.sort((a,b)=>{
+    let av=a[sortKey], bv=b[sortKey];
+    if(typeof av==='string'){return av.localeCompare(bv)*sortDir;}
+    return (av-bv)*sortDir;
+  });
+  const cheapest = Math.min(...rows.map(r=>r.total));
+  const tbody = document.querySelector('#results tbody');
+  tbody.innerHTML = rows.map(r=>`
+    <tr>
+      <td>${r.model}<span class="badge">${r.provider}</span></td>
+      <td class="num">$${r.in.toFixed(2)}</td>
+      <td class="num">$${r.out.toFixed(2)}</td>
+      <td class="num ${r.total===cheapest?'cheapest':''}">$${r.total.toFixed(r.total<0.01?6:4)}</td>
+    </tr>`).join('');
+}
+
+document.querySelectorAll('th[data-sort]').forEach(th=>{
+  th.addEventListener('click',()=>{
+    const k = th.getAttribute('data-sort');
+    if(sortKey===k) sortDir*=-1; else { sortKey=k; sortDir=1; }
+    recompute();
+  });
+});
+
+['prompt','outTokens','calls'].forEach(id=>document.getElementById(id).addEventListener('input',recompute));
+
+function loadSample(){
+  document.getElementById('prompt').value = "You are an expert technical writer. Read the following changelog and produce a concise, friendly release-notes blog post (~400 words) highlighting the three most impactful changes for end users. Use a warm tone, include one short code example, and end with a call to action to upgrade.\n\nCHANGELOG:\n- Added streaming responses to the /chat endpoint\n- New caching layer reduces p95 latency by 38%\n- Switched billing to per-token from per-request\n- Added 4 new SDK languages (Go, Rust, Ruby, Kotlin)\n- Deprecated v1 auth tokens — migration guide included";
+  recompute();
+}
+
+loadSample();
+</script>
+</body>
+</html>
